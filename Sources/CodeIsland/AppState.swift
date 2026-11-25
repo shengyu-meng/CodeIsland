@@ -3361,15 +3361,25 @@ final class AppState {
     func restoreSessions() {
         let persisted = SessionPersistence.load()
         let cutoff = Date().addingTimeInterval(-30 * 60) // 30 minutes
-        for p in persisted where p.lastActivity > cutoff {
+        for p in persisted.sorted(by: { $0.lastActivity > $1.lastActivity }) where p.lastActivity > cutoff {
             guard let source = SessionSnapshot.normalizedSupportedSource(p.source) else { continue }
             let restoredSessionId = CodexDiscovery.canonicalRestoredCodexSessionId(
                 sessionId: p.sessionId,
                 source: source,
                 providerSessionId: p.providerSessionId,
-                termBundleId: p.termBundleId
+                termBundleId: p.termBundleId,
+                transcriptPath: p.transcriptPath
             )
             guard sessions[restoredSessionId] == nil else { continue }
+            // Earlier scans could attach an unrelated CLI rollout to the shared
+            // Desktop server's pid. Let discovery rebuild that CLI's actual card.
+            if source == "codex", p.termBundleId == nil, let pid = p.cliPid,
+               restoredSessionId == p.sessionId, !p.sessionId.hasPrefix("remote:"),
+               let path = p.transcriptPath, let provider = p.providerSessionId,
+               !URL(fileURLWithPath: path).lastPathComponent.hasSuffix("-" + provider + ".jsonl"),
+               AgentProcessFinder.findCodexProcesses(candidatePids: [pid]).first?.isDesktop == true {
+                continue
+            }
             var snapshot = SessionSnapshot(startTime: p.startTime)
             snapshot.cwd = p.cwd
             snapshot.source = source
@@ -3392,7 +3402,7 @@ final class AppState {
             snapshot.tmuxPane = p.tmuxPane
             snapshot.tmuxClientTty = p.tmuxClientTty
             snapshot.tmuxEnv = p.tmuxEnv
-            snapshot.termBundleId = p.termBundleId
+            snapshot.termBundleId = restoredSessionId.hasPrefix(Self.codexAppSessionPrefix) ? Self.codexAppBundleId : p.termBundleId
             snapshot.cmuxSurfaceId = p.cmuxSurfaceId
             snapshot.cmuxWorkspaceId = p.cmuxWorkspaceId
             snapshot.zellijPaneId = p.zellijPaneId
@@ -3423,7 +3433,7 @@ final class AppState {
             }
             // Restore persisted cliPid only if the process is still alive — avoids
             // stale sessions reappearing briefly after the app or IDE restarts (#46).
-            if let pid = p.cliPid, pid > 0 {
+            if restoredSessionId == p.sessionId, let pid = p.cliPid, pid > 0 {
                 let identity = ProcessIdentity(pid: pid, startTime: p.cliStartTime)
                 if ProcessTable.isLiveProcess(identity) {
                     snapshot.cliPid = pid

@@ -916,6 +916,17 @@ private struct HooksPage: View {
                         }
                         (NSApp.delegate as? AppDelegate)?.updateGeminiMonitor()
                     }
+                if trackGeminiDesktop {
+                    TimelineView(.periodic(from: .now, by: 3)) { _ in
+                        if !AXIsProcessTrusted() {
+                            Button(l10n["gemini_desktop_grant_access"]) {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                        }
+                    }
+                }
                 Text(l10n["gemini_desktop_tracking_detail"])
                     .font(.caption)
                     .foregroundStyle(.secondary)

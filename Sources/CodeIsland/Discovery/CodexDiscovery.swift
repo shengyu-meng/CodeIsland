@@ -175,9 +175,18 @@ enum CodexDiscovery {
         sessionId: String,
         source: String,
         providerSessionId: String?,
-        termBundleId: String?
+        termBundleId: String?,
+        transcriptPath: String? = nil
     ) -> String {
-        guard source == "codex", termBundleId == AppState.codexAppBundleId else {
+        guard source == "codex", !sessionId.hasPrefix("remote:") else { return sessionId }
+        // Old bridges sometimes saved a Desktop hook with no terminal bundle.
+        // Its own rollout identifies the host. A cwd match alone is ambiguous.
+        let ownsDesktopRollout = termBundleId == nil && (providerSessionId ?? sessionId) == sessionId
+            && transcriptPath.map { path in
+                URL(fileURLWithPath: path).lastPathComponent.hasSuffix("-" + sessionId + ".jsonl")
+                    && codexTranscriptOrigin(path: path) == .desktop
+            } == true
+        guard termBundleId == AppState.codexAppBundleId || ownsDesktopRollout else {
             return sessionId
         }
         if sessionId.hasPrefix(AppState.codexAppSessionPrefix) {

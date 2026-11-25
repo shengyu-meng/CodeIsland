@@ -264,7 +264,7 @@ public enum CLIProcessResolver {
     /// and its direct parent must be the app itself; `exec codex` in ChatGPT's
     /// own terminal also leaves ChatGPT as the parent.
     /// Bundled tool hosts share that outer bundle ID, so the parent must also
-    /// be an executable in the host app's own `Contents/MacOS` directory.
+    /// be its main executable or the framework's dedicated Aperitif host.
     public static func codexDesktopTermBundle(ancestry: [ProcessAncestor]) -> String? {
         guard let codexIndex = ancestry.firstIndex(where: {
             sourceMatchesExecutablePath($0.executablePath ?? "", source: "codex")
@@ -272,11 +272,20 @@ public enum CLIProcessResolver {
               codexIndex + 1 < ancestry.count,
               ancestry[codexIndex + 1].bundleIdentifier == "com.openai.codex",
               let parentPath = ancestry[codexIndex + 1].executablePath,
-              let appPath = HostHarnessResolver.outermostAppBundlePath(forExecutable: parentPath),
-              URL(fileURLWithPath: parentPath).standardizedFileURL.deletingLastPathComponent().path
-                == URL(fileURLWithPath: appPath).standardizedFileURL.appendingPathComponent("Contents/MacOS").path else {
+              let appPath = HostHarnessResolver.outermostAppBundlePath(forExecutable: parentPath) else {
             return nil
         }
+        let parent = URL(fileURLWithPath: parentPath).standardizedFileURL
+        let contents = URL(fileURLWithPath: appPath).standardizedFileURL.appendingPathComponent("Contents")
+        if parent.deletingLastPathComponent().path == contents.appendingPathComponent("MacOS").path {
+            return "com.openai.codex"
+        }
+        // Newer Desktop builds launch the shared app-server from this helper.
+        // Other Electron helpers, bundled tool hosts and terminals still own their sessions.
+        let versions = contents.appendingPathComponent("Frameworks/Codex Framework.framework/Versions").path + "/"
+        guard parent.path.hasPrefix(versions) else { return nil }
+        let components = parent.path.dropFirst(versions.count).split(separator: "/")
+        guard components.count == 6, components.dropFirst() == ["Helpers", "Codex (Aperitif).app", "Contents", "MacOS", "Codex (Aperitif)"] else { return nil }
         return "com.openai.codex"
     }
 

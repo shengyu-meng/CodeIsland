@@ -123,6 +123,17 @@ final class CLIProcessResolverTests: XCTestCase {
         }
     }
 
+    func testAperitifRecognizedOnlyAsTheDesktopAppServerHost() {
+        let path = "/Applications/ChatGPT.app/Contents/Frameworks/Codex Framework.framework/Versions/158.0/Helpers/Codex (Aperitif).app/Contents/MacOS/Codex (Aperitif)"
+        let helper = ProcessAncestor(pid: 850, executablePath: path, bundleIdentifier: "com.openai.codex")
+        let server = bundledCodex(desktopArguments)
+        XCTAssertEqual(CLIProcessResolver.codexDesktopTermBundle(ancestry: [server, helper]), "com.openai.codex")
+        XCTAssertEqual(CLIProcessResolver.codexBundledProcessRole(ancestry: [server, helper]), .desktopHost)
+        XCTAssertNil(CLIProcessResolver.codexDesktopTermBundle(ancestry: [bundledCodex(["codex", "exec"]), helper]))
+        let other = ProcessAncestor(pid: 850, executablePath: path.replacingOccurrences(of: "(Aperitif)", with: "(Renderer)"), bundleIdentifier: "com.openai.codex")
+        XCTAssertNil(CLIProcessResolver.codexDesktopTermBundle(ancestry: [server, other]))
+    }
+
     func testAppServerLaunchedByBundledToolIsNotDesktopHost() {
         let broker = ProcessAncestor(
             pid: 850,

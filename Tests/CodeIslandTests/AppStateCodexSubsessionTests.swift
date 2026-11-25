@@ -101,6 +101,23 @@ final class AppStateCodexSubsessionTests: XCTestCase {
         )
     }
 
+    func testRestoreUsesOnlyTheOldCardsOwnDesktopTranscript() throws {
+        let id = UUID().uuidString
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("rollout-test-" + id + ".jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let desktop = #"{"type":"session_meta","payload":{"originator":"Codex Desktop","source":"vscode"}}"#
+        try desktop.write(to: file, atomically: true, encoding: .utf8)
+        func restored(_ session: String, bundle: String? = nil) -> String {
+            CodexDiscovery.canonicalRestoredCodexSessionId(sessionId: session, source: "codex",
+                providerSessionId: session, termBundleId: bundle, transcriptPath: file.path)
+        }
+        XCTAssertEqual(restored(id), "codexapp:" + id)
+        XCTAssertEqual(restored(id, bundle: "com.apple.Terminal"), id)
+        XCTAssertEqual(restored("other"), "other")
+        try #"{"type":"session_meta","payload":{"source":"cli"}}"#.write(to: file, atomically: true, encoding: .utf8)
+        XCTAssertEqual(restored(id), id)
+    }
+
     func testSequentialDesktopRolloutAndDatabaseScansKeepOneCardAndRejectStaleStatus() {
         let appState = AppState()
         let rawId = "same-provider-thread"

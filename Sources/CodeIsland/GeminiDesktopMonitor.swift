@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import OSLog
 
 /// Gemini exposes task badges in the sidebar and the latest reply in the open
 /// conversation. Reading these controls never opens a chat or touches the clipboard.
@@ -289,16 +290,23 @@ extension GeminiDesktop {
         var tracker = Tracker()
         var process: pid_t?
         var reader: Reader?
+        var lastTrusted: Bool?
+        let log = Logger(subsystem: "com.codeisland.app", category: "GeminiDesktop")
         while !Task.isCancelled {
             let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
             let pid = app?.processIdentifier
-            if process != pid || !AXIsProcessTrusted() {
+            let trusted = AXIsProcessTrusted()
+            if lastTrusted != trusted {
+                log.notice("Gemini Desktop accessibility authorized: \(trusted, privacy: .public)")
+                lastTrusted = trusted
+            }
+            if process != pid || !trusted {
                 let removals = tracker.reset()
                 if !removals.isEmpty { await deliver(removals) }
                 reader = nil
                 process = pid
             }
-            if let pid, AXIsProcessTrusted() {
+            if let pid, trusted {
                 if reader == nil, let url = app?.bundleURL, let bundle = Bundle(url: url) {
                     reader = Reader(labels: BadgeLabels(bundle: bundle))
                 }
