@@ -338,10 +338,7 @@ struct NotchPanelView: View {
 
                 // Below-notch expanded content
                 if shouldShowExpanded {
-                    Line()
-                        .stroke(.white.opacity(0.15), style: StrokeStyle(lineWidth: 0.5, dash: [4, 3]))
-                        .frame(height: 0.5)
-                        .padding(.horizontal, 12)
+                    Color.clear.frame(height: 0.5)
 
                     switch appState.surface {
                     case .approvalCard(let sid):
@@ -448,14 +445,21 @@ struct NotchPanelView: View {
             .recordsCompletionCardChrome(in: cardSpace)
             .frame(width: panelWidth)
             .clipped()
-            .background(
-                NotchPanelShape(
-                    topExtension: shouldShowExpanded ? 14 : 3,
-                    bottomRadius: shouldShowExpanded ? 24 : 12,
-                    minHeight: notchHeight
-                )
-                .fill(.black)
-            )
+            .background(alignment: .top) {
+                if shouldShowExpanded {
+                    VStack(spacing: 0) {
+                        NotchPanelShape(topExtension: 14, bottomRadius: 0, minHeight: notchHeight)
+                            .fill(.black)
+                            .frame(height: notchHeight)
+                        FrostedIslandBody()
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                } else {
+                    NotchPanelShape(topExtension: 3, bottomRadius: 12, minHeight: notchHeight)
+                        .fill(.black)
+                }
+            }
             .offset(y: curtainOffset)
             .opacity(curtainOpacity)
             .onChange(of: showToolStatus) { _, newValue in
