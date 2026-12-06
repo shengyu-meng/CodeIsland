@@ -409,6 +409,27 @@ public struct HookIntake {
         if let source = effectiveSource {
             json["_source"] = source
         }
+        if effectiveSource == "google-antigravity" {
+            switch json["hook_event_name"] as? String {
+            case "PreInvocation":
+                // Every turn starts at invocation 0. Later model calls belong to
+                // the same turn and must not replay the prompt or reset its card.
+                if let invocation = json["invocationNum"] as? Int, invocation != 0 { return nil }
+                json["hook_event_name"] = "UserPromptSubmit"
+                json["prompt"] = Self.nonEmptyString(json["lastUserInput"])
+            case "Stop":
+                // A model can stop while its asynchronous work is still running.
+                if json["fullyIdle"] as? Bool == false { return nil }
+            default:
+                break
+            }
+            if json["model"] == nil {
+                json["model"] = Self.nonEmptyString(json["modelName"])
+            }
+            if let path = Self.nonEmptyString(json["transcript_path"]), path.hasPrefix("~/") {
+                json["transcript_path"] = facts.expandingTildeInPath(path)
+            }
+        }
         if bridgeSource.viaPlugin {
             json["_via_plugin"] = true
         }

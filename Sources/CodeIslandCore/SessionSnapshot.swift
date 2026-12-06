@@ -32,6 +32,7 @@ public struct SessionSnapshot: Sendable {
         "mimo",
         "antigravity",
         "google-antigravity",
+        "doubao-work",
         "workbuddy",
         "hermes",
         "grok",
@@ -90,6 +91,7 @@ public struct SessionSnapshot: Sendable {
         "stepfun",
         "antigravity",
         "google-antigravity",
+        "doubao-work",
     ]
 
     public var status: AgentStatus = .idle
@@ -775,6 +777,7 @@ public struct SessionSnapshot: Sendable {
         case "mimo": return "MiMo"
         case "antigravity": return "AntiGravity"
         case "google-antigravity": return "Google Antigravity"
+        case "doubao-work": return "豆包工作"
         case "workbuddy": return "WorkBuddy"
         case "hermes": return "Hermes"
         case "grok": return "Grok CLI"
@@ -847,6 +850,7 @@ public struct SessionSnapshot: Sendable {
         "com.openai.codex": "Codex",
         "ai.opencode.desktop": "OpenCode",
         "com.google.antigravity": "Antigravity",
+        "com.work.pc.doubao": "豆包工作",
         // Claude Code Desktop (#211): local Code-tab sessions run the same engine
         // and fire the same ~/.claude/settings.json hooks as the CLI.
         "com.anthropic.claudefordesktop": "Claude",
@@ -862,6 +866,7 @@ public struct SessionSnapshot: Sendable {
     /// Used by isNativeAppMode to distinguish "Cursor agent" from "Claude CLI in Cursor terminal".
     private static let appBundleSources: [String: String] = [
         "com.google.GeminiMacOS": "gemini",
+        "com.work.pc.doubao": "doubao-work",
         "com.todesktop.230313mzl4w4u92": "cursor",
         "com.trae.app": "trae",
         // Trae CN ships as its own app (`Trae CN.app`), not inside Trae.app.

@@ -41,6 +41,7 @@ enum SettingsKey {
     // Read-only watch of Claude Desktop's Cowork / local Chat session store
     static let trackClaudeDesktopCowork = "trackClaudeDesktopCowork"
     static let trackGeminiDesktop = "trackGeminiDesktop"
+    static let trackDoubaoWork = "trackDoubaoWork"
     static let hapticOnHover = "hapticOnHover"
     static let hapticIntensity = "hapticIntensity"      // 1=light, 2=medium, 3=strong
     static let hoverExpandDelay = "hoverExpandDelay"    // seconds the pointer rests before the island opens (0–1.0, zero opens immediately)

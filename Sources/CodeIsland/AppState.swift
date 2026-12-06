@@ -596,7 +596,8 @@ final class AppState {
             && session.status != .idle
             && !session.isRemote
             && !key.hasPrefix(Self.coworkSessionPrefix)
-            && !key.hasPrefix("gemini-desktop:") {
+            && !key.hasPrefix("gemini-desktop:")
+            && !key.hasPrefix(DoubaoWork.sessionPrefix) {
             let elapsed = -session.lastActivity.timeIntervalSinceNow
             let threshold: TimeInterval
             switch session.status {
@@ -3374,8 +3375,10 @@ final class AppState {
     func restoreSessions() {
         let persisted = SessionPersistence.load()
         let cutoff = Date().addingTimeInterval(-30 * 60) // 30 minutes
+        let excludedCwds = SettingsManager.shared.excludedHookCwdSubstrings
         for p in persisted.sorted(by: { $0.lastActivity > $1.lastActivity }) where p.lastActivity > cutoff {
             guard let source = SessionSnapshot.normalizedSupportedSource(p.source) else { continue }
+            if let cwd = p.cwd, HookServer.cwdMatchesAnyPattern(cwd, patternsCSV: excludedCwds) { continue }
             let isGeminiConversation = source == "gemini" && p.termBundleId == GeminiDesktop.bundleID
                 && p.sessionId.hasPrefix(GeminiDesktop.conversationSessionPrefix)
             // Older builds persisted a new UUID per turn. It cannot identify a
@@ -3597,7 +3600,10 @@ final class AppState {
     /// Merge discovered sessions into current state (skip already-known ones)
     func integrateDiscovered(_ discovered: [DiscoveredSession]) {
         var didMutate = false
+        let excludedCwds = SettingsManager.shared.excludedHookCwdSubstrings
         for info in discovered {
+            // A worker that opts out of hooks can still be discovered through its transcript.
+            if HookServer.cwdMatchesAnyPattern(info.cwd, patternsCSV: excludedCwds) { continue }
             guard shouldAdmitRemovedSession(
                 info.sessionId,
                 evidence: info.status.map { $0 == .idle ? .passive : .activeWork } ?? .passive,

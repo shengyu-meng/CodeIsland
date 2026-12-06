@@ -22,7 +22,7 @@ extension AppState {
             sounds: sounds.preferences,
             soundHold: sounds.hold,
             completionStyle: Self.completionStyle(),
-            pushEnabled: PushNotifier.shared.isEnabled,
+            pushEnabled: !sessionId.hasPrefix(DoubaoWork.sessionPrefix) && PushNotifier.shared.isEnabled,
             sessionInFront: { [weak self] in
                 guard let self else { return false }
                 return !self.shouldAutoOpenPendingSurface(for: sessionId, isTerminalFrontmost: terminalFrontmost)

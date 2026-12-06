@@ -723,6 +723,7 @@ private struct BehaviorPage: View {
 
 private struct HooksPage: View {
     @AppStorage(SettingsKey.trackGeminiDesktop) private var trackGeminiDesktop = false
+    @AppStorage(SettingsKey.trackDoubaoWork) private var trackDoubaoWork = true
     var appState: AppState?
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var socketHealth = HookSocketHealth.shared
@@ -930,6 +931,13 @@ private struct HooksPage: View {
                 Text(l10n["gemini_desktop_tracking_detail"])
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            Section("豆包工作") {
+                Toggle(l10n["doubao_work_tracking"], isOn: $trackDoubaoWork)
+                    .onChange(of: trackDoubaoWork) { _, _ in
+                        (NSApp.delegate as? AppDelegate)?.updateDoubaoWorkMonitor()
+                    }
             }
 
             Section(l10n["extra_config_dirs_title"]) {
@@ -1741,6 +1749,7 @@ private struct MascotsPage: View {
         ("MiMoBot", "mimo", "MiMo Code / Xiaomi MiMo", Color(red: 1.0, green: 0.41, blue: 0.0)),
         ("ClineBot", "cline", "Cline", Color(red: 0.00, green: 0.70, blue: 0.49)),
         ("Gemini", "google-antigravity", "Google Antigravity", Color(red: 0.278, green: 0.588, blue: 0.894)),
+        ("豆包工作", DoubaoWork.source, "豆包工作", Color(red: 0.64, green: 0.79, blue: 0.96)),
         ("AiWorkBot", "aiwork", "AiWork", Color(red: 0.12, green: 0.72, blue: 0.28)),
         ("AiWorkBot", "aiwork-cli", "AiWork CLI", Color(red: 0.12, green: 0.55, blue: 0.90)),
         ("DeepSeek", "dsh", "DeepSeek Harness", Color(red: 0.302, green: 0.42, blue: 0.996)),

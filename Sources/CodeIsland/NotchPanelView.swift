@@ -5478,10 +5478,15 @@ func cliIcon(source: String, size: CGFloat = 16) -> NSImage? {
     let key = "\(source)_\(Int(size))"
     if let cached = cliIconCache[key] { return cached }
 
-    // AiWork (formerly DTCoder): prefer the installed app's own icon, falling
-    // back to the bundled aiwork.png below when AiWork is not installed.
-    if source == "aiwork" || source == "aiwork-cli",
-       let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.alipay.dtcoder.ide") {
+    // These monitors can display the installed desktop app's own icon.
+    let installedAppID: String?
+    switch source {
+    case "aiwork", "aiwork-cli": installedAppID = "com.alipay.dtcoder.ide"
+    case DoubaoWork.source: installedAppID = DoubaoWork.bundleID
+    default: installedAppID = nil
+    }
+    if let installedAppID,
+       let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: installedAppID) {
         let icon = NSWorkspace.shared.icon(forFile: appURL.path)
         icon.size = NSSize(width: size, height: size)
         cliIconCache[key] = icon

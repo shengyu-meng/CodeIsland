@@ -85,6 +85,7 @@ struct TerminalActivator {
     private static let nativeAppBundles: [String: String] = [
         "com.openai.codex": "Codex",
         GeminiDesktop.bundleID: "Gemini",
+        DoubaoWork.bundleID: "豆包工作",
         "com.todesktop.230313mzl4w4u92": "Cursor",
         "com.trae.app": "Trae",
         "cn.trae.app": "Trae CN",

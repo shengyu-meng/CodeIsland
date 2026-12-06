@@ -199,6 +199,7 @@ enum SessionListGrouping {
         ("gemini", "Gemini"),
         ("antigravity", "AntiGravity"),
         ("google-antigravity", "Google Antigravity"),
+        ("doubao-work", "豆包工作"),
         ("cursor", "Cursor"),
         ("trae", "Trae"),
         ("traecn", "Trae CN"),

@@ -69,7 +69,7 @@ final class GoogleAntigravitySupportTests: XCTestCase {
 
     func testAntigravityDefaultEventsAreClaudeStylePascalCase() {
         let names = ConfigInstaller.defaultEvents(for: .antigravityNamed).map { $0.0 }
-        XCTAssertEqual(names, ["PreToolUse", "PostToolUse", "Stop"])
+        XCTAssertEqual(names, ["PreInvocation", "PreToolUse", "PostToolUse", "Stop"])
     }
 
     // MARK: - Named-config writer (~/.gemini/config/hooks.json shape)
@@ -118,15 +118,62 @@ final class GoogleAntigravitySupportTests: XCTestCase {
             XCTAssertTrue(command.contains("--event \(event)"))
         }
 
-        let stopEntries = try XCTUnwrap(wrapper["Stop"] as? [[String: Any]], "missing event Stop")
-        let stopEntry = try XCTUnwrap(stopEntries.first)
-        XCTAssertNil(stopEntry["hooks"], "Stop takes a direct handler, not a hooks array")
-        XCTAssertNil(stopEntry["matcher"], "Stop ignores matcher; we must not emit one")
-        XCTAssertEqual(stopEntry["type"] as? String, "command")
-        XCTAssertNotNil(stopEntry["timeout"])
-        let stopCommand = try XCTUnwrap(stopEntry["command"] as? String)
-        XCTAssertTrue(stopCommand.contains("codeisland-bridge --source google-antigravity"))
-        XCTAssertTrue(stopCommand.contains("--event Stop"))
+        for event in ["PreInvocation", "Stop"] {
+            let entries = try XCTUnwrap(wrapper[event] as? [[String: Any]], "missing event \(event)")
+            let entry = try XCTUnwrap(entries.first)
+            XCTAssertNil(entry["hooks"])
+            XCTAssertNil(entry["matcher"])
+            XCTAssertEqual(entry["type"] as? String, "command")
+            XCTAssertNotNil(entry["timeout"])
+            let command = try XCTUnwrap(entry["command"] as? String)
+            XCTAssertTrue(command.contains("codeisland-bridge --source google-antigravity"))
+            XCTAssertTrue(command.contains("--event \(event)"))
+        }
+    }
+
+    func testT3ACPProfilesUseSeparateAntigravityHookFiles() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: base) }
+        let profile = base.appendingPathComponent("userdata/providers/antigravity/test/config")
+        let incomplete = base.appendingPathComponent("userdata/providers/antigravity/uninitialized")
+        for directory in [profile, incomplete] {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let configs = ConfigInstaller.t3AntigravityCLIs(
+            fm: fm, environment: ["T3CODE_HOME": base.path], home: "/unused"
+        )
+        let cli = try XCTUnwrap(configs.first)
+        XCTAssertEqual(configs.map(\.fullPath), [profile.appendingPathComponent("hooks.json").path])
+        XCTAssertTrue(ConfigInstaller.installExternalHooks(cli: cli, fm: fm))
+        XCTAssertTrue(fm.fileExists(atPath: cli.fullPath))
+    }
+
+    @MainActor
+    func testModelOnlyTurnReusesTheConversationCard() throws {
+        let facts = HookIntake.Facts(sourceTag: "google-antigravity")
+        let state = AppState()
+        let id = "agy-model-only"
+        func intake(_ event: String, _ extra: [String: Any] = [:]) -> HookIntake? {
+            HookIntake(
+                stdin: ["hookEventName": event, "conversationId": id].merging(extra) { _, new in new },
+                facts: facts
+            )
+        }
+        func apply(_ intake: HookIntake?) throws {
+            let payload = try XCTUnwrap(intake).payload
+            state.handleEvent(try XCTUnwrap(HookEvent(from: JSONSerialization.data(withJSONObject: payload))))
+        }
+        for prompt in ["First question", "Second question"] {
+            try apply(intake("PreInvocation", ["invocationNum": 0, "lastUserInput": prompt]))
+            XCTAssertEqual(state.sessions[id]?.status, .processing)
+            XCTAssertEqual(state.sessions[id]?.lastUserPrompt, prompt)
+            XCTAssertNil(intake("PreInvocation", ["invocationNum": 1]))
+            XCTAssertNil(intake("Stop", ["fullyIdle": false]))
+            try apply(intake("Stop", ["fullyIdle": true]))
+            XCTAssertEqual(state.sessions[id]?.status, .idle)
+        }
+        XCTAssertEqual(state.sessions.keys.filter { $0 == id }.count, 1)
     }
 
     /// A config written before #297 (Stop wrapped in a `hooks` array) must read

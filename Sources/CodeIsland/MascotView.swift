@@ -14,7 +14,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Routes a CLI source identifier to the correct pixel mascot view.
+/// Routes each agent source to its mascot or app icon.
 struct MascotView: View {
     let source: String
     let status: MascotAgentStatus
@@ -33,6 +33,15 @@ struct MascotView: View {
             case "gemini", "google-antigravity":
                 // Google Antigravity is Gemini-based — reuse the Gemini mascot.
                 GeminiView(status: status, size: size)
+            case DoubaoWork.source:
+                if let icon = cliIcon(source: DoubaoWork.source, size: size) {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: size, height: size)
+                        .accessibilityHidden(true)
+                }
             case "cursor", "cursor-cli":
                 CursorView(status: status, size: size)
             case "trae", "traecn", "traecli":

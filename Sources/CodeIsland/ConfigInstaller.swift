@@ -543,13 +543,7 @@ struct ConfigInstaller {
         // settings.json "hooks" key) wrapped in a named-config object keyed by
         // "codeisland". Event names are Claude-style PascalCase; stdin carries no
         // hook_event_name, so each command needs --event <Event> (#215).
-        CLIConfig(
-            name: "Google Antigravity", source: "google-antigravity",
-            configPath: ".gemini/config/hooks.json", configKey: "codeisland",
-            format: .antigravityNamed,
-            events: defaultEvents(for: .antigravityNamed),
-            rootOverride: { NSHomeDirectory() }
-        ),
+        googleAntigravityConfig(root: NSHomeDirectory() + "/.gemini"),
         // WorkBuddy — Claude Code fork
         CLIConfig(
             name: "WorkBuddy", source: "workbuddy",
@@ -728,6 +722,42 @@ struct ConfigInstaller {
         builtInCLIs + customCLIs()
     }
 
+    private static func googleAntigravityConfig(root: String) -> CLIConfig {
+        CLIConfig(
+            name: "Google Antigravity", source: "google-antigravity",
+            configPath: "config/hooks.json", configKey: "codeisland",
+            format: .antigravityNamed, events: defaultEvents(for: .antigravityNamed),
+            rootOverride: { root },
+            displayPathOverride: { ClaudeConfigPaths.displayPath(root + "/config/hooks.json") }
+        )
+    }
+
+    /// T3 passes --gemini-dir to ACP, so its existing provider profiles never
+    /// see hooks installed in ~/.gemini. Leave profile creation to T3.
+    static func t3AntigravityCLIs(
+        fm: FileManager,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        home: String = NSHomeDirectory()
+    ) -> [CLIConfig] {
+        let stateDirectories = HostHarnessResolver.t3StateDirectories(
+            arguments: [], environment: environment, homeDirectory: home
+        )
+        return stateDirectories.flatMap { stateDirectory -> [CLIConfig] in
+            let providers = URL(fileURLWithPath: stateDirectory).appendingPathComponent("providers/antigravity")
+            let roots = (try? fm.contentsOfDirectory(
+                at: providers, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles
+            )) ?? []
+            return roots.sorted { $0.path < $1.path }.compactMap { root in
+                let cli = googleAntigravityConfig(root: root.path)
+                var directory: ObjCBool = false
+                guard (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                      fm.fileExists(atPath: cli.dirPath, isDirectory: &directory),
+                      directory.boolValue else { return nil }
+                return cli
+            }
+        }
+    }
+
     /// Non-Claude CLIs (installed via bridge binary directly)
     private static var externalCLIs: [CLIConfig] {
         allCLIs.filter { $0.source != "claude" }
@@ -865,14 +895,13 @@ struct ConfigInstaller {
             return []
         case .antigravityNamed:
             // Antigravity hooks.json uses Claude-style PascalCase event names.
-            // We install the three actionable events for status.
-            // PreInvocation/PostInvocation are pass-through with no internal
-            // meaning, so they're omitted. Timeout is in SECONDS (docs default 30).
+            // PreInvocation covers replies that never invoke a tool.
             // PreToolUse no longer waits on an island card — the bridge answers
             // `ask` at once (#339) — and a hook Antigravity has to kill counts
             // as a denial, so it keeps the documented default rather than a
             // day-long ceiling nothing should ever reach.
             return [
+                ("PreInvocation", 5, false),
                 ("PreToolUse", 30, false),
                 ("PostToolUse", 5, false),
                 ("Stop", 5, false),
@@ -1085,7 +1114,7 @@ struct ConfigInstaller {
 
         // Install hooks for each enabled CLI
         var ok = true
-        for cli in allCLIs {
+        for cli in allCLIs + t3AntigravityCLIs(fm: fm) {
             guard isEnabled(source: cli.source) else { continue }
             if cli.source == "claude" {
                 if !installClaudeHooks(cli: cli, fm: fm) { ok = false }
@@ -1152,7 +1181,7 @@ struct ConfigInstaller {
         try? fm.removeItem(atPath: legacyBridgePath)
         try? fm.removeItem(atPath: legacyHookScriptPath)
 
-        for cli in allCLIs {
+        for cli in allCLIs + t3AntigravityCLIs(fm: fm) {
             if cli.source == "traecli" {
                 uninstallTraecliHooks(fm: fm)
             } else if cli.format == .hermes {
@@ -1208,6 +1237,11 @@ struct ConfigInstaller {
             return isClineHooksInstalled(cli: cli, fm: FileManager.default)
         }
         guard let cli = allCLIs.first(where: { $0.source == source }) else { return false }
+        if cli.format == .antigravityNamed {
+            let fm = FileManager.default
+            let configs = ([cli] + t3AntigravityCLIs(fm: fm)).filter { fm.fileExists(atPath: $0.dirPath) }
+            return !configs.isEmpty && configs.allSatisfy { isHooksInstalled(for: $0, fm: fm) }
+        }
         return isHooksInstalled(for: cli, fm: FileManager.default)
     }
 
@@ -1236,6 +1270,7 @@ struct ConfigInstaller {
             let fm = FileManager.default
             return fm.fileExists(atPath: NSHomeDirectory() + "/.gemini/config")
                 || fm.fileExists(atPath: NSHomeDirectory() + "/.gemini/antigravity-cli")
+                || !t3AntigravityCLIs(fm: fm).isEmpty
         }
         // ZCode's config lives one level below the app's real root (~/.zcode/cli/),
         // so detect against the root itself rather than cli.dirPath (#245).
@@ -1340,6 +1375,20 @@ struct ConfigInstaller {
         let fm = FileManager.default
         // Claude / Codex / Grok: the switch covers the extra config roots too.
         applySourceToggleToExtraConfigDirs(source: source, enabled: enabled, fm: fm)
+        if source == "google-antigravity",
+           let primary = builtInCLIs.first(where: { $0.source == source }) {
+            let configs = [primary] + t3AntigravityCLIs(fm: fm)
+            if !enabled {
+                for cli in configs { uninstallHooks(cli: cli, fm: fm) }
+                return true
+            }
+            installBridgeBinary(fm: fm)
+            var installed = true
+            for cli in configs {
+                if !installExternalHooks(cli: cli, fm: fm) { installed = false }
+            }
+            return installed && isInstalled(source: source)
+        }
         if enabled {
             installHookScript(fm: fm)
             installBridgeBinary(fm: fm)
@@ -1406,7 +1455,7 @@ struct ConfigInstaller {
         installHookScript(fm: fm)
 
         var repaired: [String] = []
-        for cli in allCLIs {
+        for cli in allCLIs + t3AntigravityCLIs(fm: fm) {
             guard isEnabled(source: cli.source) else { continue }
             let dirExists: Bool
             if cli.format == .copilot {
@@ -1805,9 +1854,8 @@ struct ConfigInstaller {
             // Gate on an Antigravity-specific marker: the shared ~/.gemini/config
             // dir (where agy-cli writes per CHANGELOG v1.0.8) or the legacy
             // ~/.gemini/antigravity-cli dir.
-            let geminiRoot = NSHomeDirectory() + "/.gemini"
-            let configDir = cli.dirPath                       // ~/.gemini/config
-            let antigravityDir = geminiRoot + "/antigravity-cli"
+            let configDir = cli.dirPath
+            let antigravityDir = (configDir as NSString).deletingLastPathComponent + "/antigravity-cli"
             let hasAntigravityPresence =
                 fm.fileExists(atPath: configDir) || fm.fileExists(atPath: antigravityDir)
             guard hasAntigravityPresence else { return true }
@@ -3344,7 +3392,13 @@ struct ConfigInstaller {
               let hooks = root[cli.configKey] as? [String: Any] else { return false }
         // A legacy-shaped Antigravity model event is broken, not "intentionally
         // pruned by the user" — it must be rewritten, not preserved. (#297)
-        if cli.format == .antigravityNamed, hasNestedAntigravityModelEvent(hooks) { return false }
+        if cli.format == .antigravityNamed {
+            if hasNestedAntigravityModelEvent(hooks) { return false }
+            let legacyEvents = ["PreToolUse", "PostToolUse", "Stop"]
+            if hooks["PreInvocation"] == nil, legacyEvents.allSatisfy({ event in
+                (hooks[event] as? [[String: Any]])?.contains(where: containsOurHook) == true
+            }) { return false }
+        }
         return shouldPreservePartialHooks(hooks: hooks, events: cli.events)
     }
 

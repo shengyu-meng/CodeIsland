@@ -179,7 +179,7 @@ public enum HostHarnessResolver {
     /// Where a T3 server keeps `server-runtime.json` and `state.sqlite`, in
     /// T3's own precedence: `--base-dir`, then `T3CODE_HOME`, then `~/.t3`.
     /// The state lives in `userdata/`, or `dev/` for a dev-server build.
-    static func t3StateDirectories(
+    public static func t3StateDirectories(
         arguments: [String],
         environment: [String: String],
         homeDirectory: String
